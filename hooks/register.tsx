@@ -193,17 +193,46 @@ async function loadStats($: any): Promise<void> {
   }
 }
 
+// Nombre de sessions dont on garde la mémoire; les plus anciennes sont effacées
+// pour que le fichier de mémoire ne grossisse jamais sans limite.
+const MAX_SESSIONS = 30
+let isSessionListed = false
+// Dernière valeur écrite par clé: on n'écrit sur le disque que ce qui a changé
+const written = new Map<string, string>()
+
+async function write($: any, key: string, value: unknown): Promise<void> {
+  const json = JSON.stringify(value)
+  if (written.get(key) === json) return
+  await $.store.set(key, value)
+  written.set(key, json)
+}
+
+// Inscrit la session en tête de liste et efface la mémoire des plus anciennes
+async function trackSession($: any, id: string): Promise<void> {
+  if (isSessionListed) return
+  isSessionListed = true
+  const saved = await $.store.get('sessions')
+  const list: string[] = Array.isArray(saved) ? saved.filter((x: unknown) => typeof x === 'string') : []
+  const next = [id, ...list.filter(x => x !== id)]
+  for (const old of next.slice(MAX_SESSIONS)) {
+    await $.store.delete(`stats:${old}`)
+    await $.store.delete(`cost:${old}`)
+  }
+  await $.store.set('sessions', next.slice(0, MAX_SESSIONS))
+}
+
 async function saveStats($: any): Promise<void> {
   try {
     const id = await sid($)
-    await $.store.set(`stats:${id}`, {
+    await trackSession($, id)
+    await write($, `stats:${id}`, {
       lastPrompt,
       sum: promptSum,
       count: promptCount,
       c5: cache5h,
       cw: cacheWeek,
     })
-    if (cache5h >= 0 || cacheWeek >= 0) await $.store.set('limits', { c5: cache5h, cw: cacheWeek })
+    if (cache5h >= 0 || cacheWeek >= 0) await write($, 'limits', { c5: cache5h, cw: cacheWeek })
   } catch {
     // la carte reste affichée même si la mémoire échoue
   }
@@ -219,6 +248,7 @@ async function read($: any): Promise<Info> {
   let limit5h = -1
   let limitWeek = -1
   let isUnknownPrice = false
+  let isUsageRead = false
   try {
     // Le détail du contexte (qui donne la fenêtre de compactage) n'est demandé
     // qu'une fois: sans lui, la lecture de l'usage est gratuite.
@@ -235,9 +265,13 @@ async function read($: any): Promise<Info> {
       if (r.kind === 'five_hour') limit5h = r.percentUsed
       if (r.kind === 'seven_day') limitWeek = r.percentUsed
     }
+    isUsageRead = true
   } catch {
     tokens = 0
   }
+  // Lecture ratée: on renvoie le dernier état plutôt que des zéros, qui feraient
+  // croire à un redémarrage et compteraient le coût deux fois.
+  if (!isUsageRead && snapshot) return snapshot
 
   // Limites: on garde la dernière valeur connue tant que le moteur n'en donne pas,
   // en relisant celle que les autres sessions ont enregistrée tant qu'on n'en a pas.
@@ -270,8 +304,10 @@ async function read($: any): Promise<Info> {
   } catch {
     isCostLoaded = true
   }
-  if (raw < costLast - 0.0005) costOffset += costLast
-  costLast = raw
+  if (isUsageRead) {
+    if (raw < costLast - 0.0005) costOffset += costLast
+    costLast = raw
+  }
   const offset = costOffset
   usd = offset + raw
   return { tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
@@ -310,7 +346,7 @@ function background(work: Promise<void>): void {
 async function persist($: any): Promise<void> {
   try {
     const i = await read($)
-    await $.store.set(i.key, { offset: i.offset, last: i.raw })
+    await write($, i.key, { offset: i.offset, last: i.raw })
     await saveStats($)
   } catch {
     // la carte reste affichée même si la mémoire échoue
