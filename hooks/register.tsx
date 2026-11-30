@@ -1,0 +1,301 @@
+import type { Register } from 'claude-code'
+
+// Etat du module (repart de zéro à chaque rechargement du mod)
+let costAtSubmit = -1
+let lastPrompt = -1
+let promptSum = 0
+let promptCount = 0
+// Dernières limites d'usage connues (le moteur ne les donne qu'après une réponse)
+let cache5h = -1
+let cacheWeek = -1
+let isLoaded = false
+
+type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number; cw?: number }
+
+type Info = {
+  project: string
+  branch: string
+  tokens: number
+  window: number
+  percent: number
+  usd: number
+  isUnknownPrice: boolean
+  // Limites d'usage de l'abonnement, en % (-1 si inconnues)
+  limit5h: number
+  limitWeek: number
+  // Mémoire du coût: le compteur du moteur repart de zéro à chaque redémarrage
+  raw: number
+  offset: number
+  key: string
+}
+
+type SavedCost = { offset: number; last: number }
+
+// Gris des libellés: lisible, même taille que les montants
+const LABEL = '#9b9b98'
+
+function fmt(n: number): string {
+  return n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`
+}
+
+// Le moteur chiffre en dollars: conversion en euros au taux du 30/11/2026.
+// Pour le mettre à jour, change cette valeur (1 $ = X €).
+const USD_TO_EUR = 0.918
+
+function money(usd: number): string {
+  const eur = usd * USD_TO_EUR
+  return `${eur.toFixed(eur < 0.1 ? 3 : 2).replace('.', ',')} €`
+}
+
+// Palette de Claude Code: bleu / jaune / rouge
+function ctxColor(percent: number): string {
+  if (percent < 70) return '#257de0'
+  if (percent < 90) return '#ffc107'
+  return '#ff6b80'
+}
+
+// Fine barre arrondie (SVG). La barre fait 3 px d'épaisseur; le SVG fait 6 px
+// de haut avec la barre dans sa moitié basse, pour l'aligner sur le centre du texte.
+function slimBar(percent: number, color: string, w: number): string {
+  const h = 3
+  const top = 3
+  const fill = percent <= 0 ? 0 : Math.max(h, Math.min(w, Math.round((w * percent) / 100)))
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${top + h}" viewBox="0 0 ${w} ${top + h}">` +
+    `<rect y="${top}" width="${w}" height="${h}" rx="${h / 2}" fill="#8a8a8a" fill-opacity="0.28"/>` +
+    (fill > 0 ? `<rect y="${top}" width="${fill}" height="${h}" rx="${h / 2}" fill="${color}"/>` : '') +
+    `</svg>`
+  )
+}
+
+// Anneau qui se remplit (limites d'usage). Anneau de 14 px dessiné 3 px plus bas
+// dans un SVG de 17 px de haut, pour l'aligner sur le centre du texte.
+function ring(percent: number, color: string): string {
+  const r = 5.5
+  const c = 2 * Math.PI * r
+  const p = Math.max(0, Math.min(100, percent))
+  const dash = (c * p) / 100
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="17" viewBox="0 0 14 17">` +
+    `<circle cx="7" cy="10" r="${r}" fill="none" stroke="#8a8a8a" stroke-opacity="0.28" stroke-width="2.4"/>` +
+    (p > 0
+      ? `<circle cx="7" cy="10" r="${r}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="${dash.toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 7 10)"/>`
+      : '') +
+    `</svg>`
+  )
+}
+
+function textBar(percent: number): string {
+  const filled = Math.max(0, Math.min(10, Math.round(percent / 10)))
+  return '▰'.repeat(filled) + '▱'.repeat(10 - filled)
+}
+
+// Reprend les stats enregistrées (survit aux rechargements et aux redémarrages)
+async function loadStats($: any): Promise<void> {
+  if (isLoaded) return
+  isLoaded = true
+  try {
+    const id = String(await $.session.id())
+    const s = (await $.store.get(`stats:${id}`)) as SavedStats | undefined
+    if (s) {
+      lastPrompt = typeof s.lastPrompt === 'number' ? s.lastPrompt : -1
+      promptSum = typeof s.sum === 'number' ? s.sum : 0
+      promptCount = typeof s.count === 'number' ? s.count : 0
+      cache5h = typeof s.c5 === 'number' ? s.c5 : -1
+      cacheWeek = typeof s.cw === 'number' ? s.cw : -1
+    }
+  } catch {
+    isLoaded = true
+  }
+}
+
+async function saveStats($: any): Promise<void> {
+  try {
+    const id = String(await $.session.id())
+    await $.store.set(`stats:${id}`, {
+      lastPrompt,
+      sum: promptSum,
+      count: promptCount,
+      c5: cache5h,
+      cw: cacheWeek,
+    })
+  } catch {
+    // la carte reste affichée même si la mémoire échoue
+  }
+}
+
+async function read($: any): Promise<Info> {
+  await loadStats($)
+  const cwd: string = await $.session.cwd()
+  const project = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd
+  let branch = ''
+  try {
+    const r = await $.process.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd })
+    branch = r.exitCode === 0 ? r.stdout.trim() : ''
+  } catch {
+    branch = ''
+  }
+  let tokens = 0
+  let window = 0
+  let percent = 0
+  let usd = 0
+  let raw = 0
+  let limit5h = -1
+  let limitWeek = -1
+  let isUnknownPrice = false
+  try {
+    const u = await $.session.usage({ breakdown: 'summary' })
+    tokens = u.context.tokens ?? 0
+    window = u.context.window ?? 0
+    const b = u.context.breakdown
+    if (b && b.rawMaxTokens > 0) window = b.rawMaxTokens
+    percent = window > 0 ? Math.round((tokens / window) * 100) : (u.context.percent ?? 0)
+    raw = u.cost ? u.cost.usd : 0
+    isUnknownPrice = u.cost ? u.cost.hasUnknownPrice === true : false
+    for (const r of u.rateLimits ?? []) {
+      if (r.kind === 'five_hour') limit5h = r.percentUsed
+      if (r.kind === 'seven_day') limitWeek = r.percentUsed
+    }
+  } catch {
+    tokens = 0
+  }
+
+  // Limites: on garde la dernière valeur connue tant que le moteur n'en donne pas
+  if (limit5h >= 0) cache5h = limit5h
+  else limit5h = cache5h
+  if (limitWeek >= 0) cacheWeek = limitWeek
+  else limitWeek = cacheWeek
+
+  // Si le compteur du moteur est retombé sous la dernière valeur vue, l'app a
+  // redémarré: on ajoute l'ancien total pour garder le cumul de la session.
+  let key = 'cost:unknown'
+  let offset = 0
+  try {
+    key = `cost:${String(await $.session.id())}`
+    const saved = (await $.store.get(key)) as SavedCost | undefined
+    if (saved && typeof saved.offset === 'number') offset = saved.offset
+    if (saved && typeof saved.last === 'number' && raw < saved.last - 0.0005) offset += saved.last
+  } catch {
+    offset = 0
+  }
+  usd = offset + raw
+  return { project, branch, tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
+}
+
+async function persist($: any): Promise<void> {
+  try {
+    const i = await read($)
+    await $.store.set(i.key, { offset: i.offset, last: i.raw })
+    await saveStats($)
+  } catch {
+    // la carte reste affichée même si la mémoire échoue
+  }
+}
+
+async function refresh($: any): Promise<void> {
+  // Le texte brut sous la zone de saisie n'est pas stylisable: on le retire.
+  $.ui.status(undefined)
+  await persist($)
+}
+
+async function markSubmit($: any): Promise<void> {
+  costAtSubmit = (await read($)).usd
+}
+
+async function finishTurn($: any): Promise<void> {
+  const i = await read($)
+  if (costAtSubmit >= 0) {
+    lastPrompt = Math.max(0, i.usd - costAtSubmit)
+    promptSum += lastPrompt
+    promptCount += 1
+    costAtSubmit = -1
+  }
+  $.ui.status(undefined)
+  await persist($)
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await refresh($)
+    return next(e)
+  })
+
+  on('session.measure', async ($, e, next) => {
+    await refresh($)
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    await markSubmit($)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    await finishTurn($)
+    return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const i = await read($)
+    if (!i.project || e.props.hasSurvey) return next(e)
+
+    const ui: any = $.ui.resolve(e)
+    const { Box, Text } = ui
+    const Svg = ui.Svg
+    const color = ctxColor(i.percent)
+    const showName = !i.project.startsWith('scratch-')
+    const average = promptCount > 0 ? promptSum / promptCount : -1
+    const barW = 80
+    const c5 = ctxColor(i.limit5h)
+    const cW = ctxColor(i.limitWeek)
+    const SEP = '#5a5a58'
+
+    // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
+    // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
+    return (
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" width="100%" paddingX={2}>
+        <Box flexDirection="row" alignItems="center" gap={3}>
+          {Svg ? (
+            <Svg source={slimBar(i.percent, color, barW)} alt={`Contexte ${i.percent}%`} width={barW} height={6} />
+          ) : (
+            <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
+          )}
+          <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
+        </Box>
+        <Text size="caption" maxLines={1} color={LABEL}>{`${fmt(i.tokens)}  /  ${fmt(i.window)}`}</Text>
+        <Text size="caption" maxLines={1} color={SEP}>│</Text>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          <Text size="caption" maxLines={1} color={LABEL}>session</Text>
+          <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
+        </Box>
+        {lastPrompt >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
+        {lastPrompt >= 0 ? (
+          <Box flexDirection="row" alignItems="center" gap={1}>
+            <Text size="caption" maxLines={1} color={LABEL}>prompt</Text>
+            <Text size="caption" maxLines={1} weight="medium">{money(lastPrompt)}</Text>
+            {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(moy. ${money(average)})`}</Text> : null}
+          </Box>
+        ) : null}
+        {showName ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
+        {showName ? <Text size="caption" maxLines={1} weight="medium">{i.project}</Text> : null}
+        {i.limit5h >= 0 || i.limitWeek >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
+        {i.limit5h >= 0 || i.limitWeek >= 0 ? (
+          <Box flexDirection="row" alignItems="center" gap={3}>
+            {i.limit5h >= 0 ? (
+              <Box flexDirection="row" alignItems="center" gap={2}>
+                {Svg ? <Svg source={ring(i.limit5h, c5)} alt={`Limite 5 h ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
+                <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
+              </Box>
+            ) : null}
+            {i.limitWeek >= 0 ? (
+              <Box flexDirection="row" alignItems="center" gap={2}>
+                {Svg ? <Svg source={ring(i.limitWeek, cW)} alt={`Limite hebdomadaire ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
+                <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
+              </Box>
+            ) : null}
+          </Box>
+        ) : null}
+      </Box>
+    )
+  })
+}
