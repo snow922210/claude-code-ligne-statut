@@ -144,6 +144,11 @@ async function loadStats($: any): Promise<void> {
       cache5h = typeof s.c5 === 'number' ? s.c5 : -1
       cacheWeek = typeof s.cw === 'number' ? s.cw : -1
     }
+    // Les limites sont celles du compte: la dernière valeur vue dans n'importe
+    // quelle session sert aussi aux autres.
+    const l = (await $.store.get('limits')) as { c5?: number; cw?: number } | undefined
+    if (l && typeof l.c5 === 'number' && l.c5 >= 0) cache5h = l.c5
+    if (l && typeof l.cw === 'number' && l.cw >= 0) cacheWeek = l.cw
   } catch {
     isLoaded = true
   }
@@ -159,6 +164,7 @@ async function saveStats($: any): Promise<void> {
       c5: cache5h,
       cw: cacheWeek,
     })
+    if (cache5h >= 0 || cacheWeek >= 0) await $.store.set('limits', { c5: cache5h, cw: cacheWeek })
   } catch {
     // la carte reste affichée même si la mémoire échoue
   }
@@ -308,7 +314,6 @@ export const register: Register = on => {
     const { Box, Text } = ui
     const Svg = ui.Svg
     const color = ctxColor(i.percent)
-    const showName = !i.project.startsWith('scratch-')
     const average = promptCount > 0 ? promptSum / promptCount : -1
     const barW = 80
     const c5 = ctxColor(i.limit5h)
@@ -339,16 +344,16 @@ export const register: Register = on => {
           <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
           <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
         </Box>
-        {shown >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
-        {shown >= 0 ? (
-          <Box flexDirection="row" alignItems="center" gap={1}>
-            <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
+        <Text size="caption" maxLines={1} color={SEP}>│</Text>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
+          {shown >= 0 ? (
             <Text size="caption" maxLines={1} weight="medium" color={isRunning ? '#257de0' : undefined}>{`${money(shown)}${isRunning ? ' …' : ''}`}</Text>
-            {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
-          </Box>
-        ) : null}
-        {showName ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
-        {showName ? <Text size="caption" maxLines={1} weight="medium">{i.project}</Text> : null}
+          ) : (
+            <Text size="caption" maxLines={1} color={LABEL}>–</Text>
+          )}
+          {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
+        </Box>
         {i.limit5h >= 0 || i.limitWeek >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
         {i.limit5h >= 0 || i.limitWeek >= 0 ? (
           <Box flexDirection="row" alignItems="center" gap={3}>
