@@ -29,10 +29,22 @@ function langOf(value: unknown): Lang | undefined {
 }
 
 // Ordre: réglage « language » de Claude Code, puis variables LANG du système,
-// puis langue de Windows. Anglais si rien n'est trouvé.
+// puis langue de Windows. Anglais si rien n'est trouvé. La langue trouvée est
+// mémorisée: les sessions suivantes n'ont aucun programme à lancer.
 async function detectLang($: any): Promise<void> {
   if (isLangKnown) return
   isLangKnown = true
+  try {
+    const saved = await $.store.get('lang')
+    if (saved === 'fr' || saved === 'en') { lang = saved; return }
+  } catch { /* mémoire illisible */ }
+  await findLang($)
+  try {
+    await $.store.set('lang', lang)
+  } catch { /* sans mémoire, on cherchera de nouveau la prochaine fois */ }
+}
+
+async function findLang($: any): Promise<void> {
   try {
     const found = langOf(await $.settings.read({ key: 'language' }))
     if (found) { lang = found; return }
@@ -41,6 +53,13 @@ async function detectLang($: any): Promise<void> {
     const found = langOf(await $.env.get('LC_ALL')) ?? langOf(await $.env.get('LC_MESSAGES')) ?? langOf(await $.env.get('LANG'))
     if (found) { lang = found; return }
   } catch { /* variables illisibles */ }
+  // Windows: le registre se lit instantanément, PowerShell met une seconde à démarrer
+  try {
+    const r = await $.process.run(['reg', 'query', 'HKCU\\Control Panel\\International', '/v', 'LocaleName'], {})
+    const m = r.exitCode === 0 ? /LocaleName\s+REG_SZ\s+(\S+)/.exec(r.stdout) : null
+    const found = m ? langOf(m[1]) : undefined
+    if (found) { lang = found; return }
+  } catch { /* pas Windows */ }
   try {
     const r = await $.process.run(['powershell', '-NoProfile', '-Command', '(Get-UICulture).Name'], {})
     const found = r.exitCode === 0 ? langOf(r.stdout) : undefined
@@ -52,7 +71,6 @@ type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number;
 
 type Info = {
   project: string
-  branch: string
   tokens: number
   window: number
   percent: number
@@ -180,13 +198,6 @@ async function read($: any): Promise<Info> {
   await detectLang($)
   const cwd: string = await $.session.cwd()
   const project = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd
-  let branch = ''
-  try {
-    const r = await $.process.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd })
-    branch = r.exitCode === 0 ? r.stdout.trim() : ''
-  } catch {
-    branch = ''
-  }
   let tokens = 0
   let window = 0
   let percent = 0
@@ -241,7 +252,7 @@ async function read($: any): Promise<Info> {
     offset = 0
   }
   usd = offset + raw
-  return { project, branch, tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
+  return { project, tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
 }
 
 async function persist($: any): Promise<void> {
