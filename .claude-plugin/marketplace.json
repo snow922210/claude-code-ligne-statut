@@ -1,0 +1,7 @@
+{
+  "name": "claude-code-ligne-statut",
+  "owner": { "name": "snow922210" },
+  "plugins": [
+    { "name": "ligne-statut", "source": "./", "description": "Status line: context, session and prompt cost, 5h and 7d limits (FR/EN)" }
+  ]
+}

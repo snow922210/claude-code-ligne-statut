@@ -9,6 +9,44 @@ let promptCount = 0
 let cache5h = -1
 let cacheWeek = -1
 let isLoaded = false
+// Langue de l'affichage, détectée une fois par session ('fr' ou 'en')
+let lang: Lang = 'en'
+let isLangKnown = false
+
+type Lang = 'fr' | 'en'
+
+const WORDS = {
+  fr: { session: 'session', prompt: 'prompt', avg: 'moy.', context: 'Contexte', limit5h: 'Limite 5 h', limitWeek: 'Limite hebdomadaire' },
+  en: { session: 'session', prompt: 'prompt', avg: 'avg.', context: 'Context', limit5h: '5-hour limit', limitWeek: 'Weekly limit' },
+}
+
+function langOf(value: unknown): Lang | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined
+  const v = value.trim().toLowerCase()
+  if (v.startsWith('fr') || v.includes('fran')) return 'fr'
+  if (v === 'c' || v === 'posix') return undefined
+  return 'en'
+}
+
+// Ordre: réglage « language » de Claude Code, puis variables LANG du système,
+// puis langue de Windows. Anglais si rien n'est trouvé.
+async function detectLang($: any): Promise<void> {
+  if (isLangKnown) return
+  isLangKnown = true
+  try {
+    const found = langOf(await $.settings.read({ key: 'language' }))
+    if (found) { lang = found; return }
+  } catch { /* réglage absent */ }
+  try {
+    const found = langOf(await $.env.get('LC_ALL')) ?? langOf(await $.env.get('LC_MESSAGES')) ?? langOf(await $.env.get('LANG'))
+    if (found) { lang = found; return }
+  } catch { /* variables illisibles */ }
+  try {
+    const r = await $.process.run(['powershell', '-NoProfile', '-Command', '(Get-UICulture).Name'], {})
+    const found = r.exitCode === 0 ? langOf(r.stdout) : undefined
+    if (found) lang = found
+  } catch { /* pas Windows */ }
+}
 
 type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number; cw?: number }
 
@@ -42,7 +80,9 @@ function fmt(n: number): string {
 // Pour le mettre à jour, change cette valeur (1 $ = X €).
 const USD_TO_EUR = 0.918
 
+// En français: euros. En anglais: dollars, le chiffre du moteur tel quel.
 function money(usd: number): string {
+  if (lang === 'en') return `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
   const eur = usd * USD_TO_EUR
   return `${eur.toFixed(eur < 0.1 ? 3 : 2).replace('.', ',')} €`
 }
@@ -126,6 +166,7 @@ async function saveStats($: any): Promise<void> {
 
 async function read($: any): Promise<Info> {
   await loadStats($)
+  await detectLang($)
   const cwd: string = await $.session.cwd()
   const project = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd
   let branch = ''
@@ -249,6 +290,7 @@ export const register: Register = on => {
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
     const SEP = '#5a5a58'
+    const w = WORDS[lang]
 
     // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
     // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
@@ -256,7 +298,7 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" width="100%" paddingX={2}>
         <Box flexDirection="row" alignItems="center" gap={3}>
           {Svg ? (
-            <Svg source={slimBar(i.percent, color, barW)} alt={`Contexte ${i.percent}%`} width={barW} height={6} />
+            <Svg source={slimBar(i.percent, color, barW)} alt={`${w.context} ${i.percent}%`} width={barW} height={6} />
           ) : (
             <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
           )}
@@ -265,15 +307,15 @@ export const register: Register = on => {
         <Text size="caption" maxLines={1} color={LABEL}>{`${fmt(i.tokens)}  /  ${fmt(i.window)}`}</Text>
         <Text size="caption" maxLines={1} color={SEP}>│</Text>
         <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text size="caption" maxLines={1} color={LABEL}>session</Text>
+          <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
           <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
         </Box>
         {lastPrompt >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
         {lastPrompt >= 0 ? (
           <Box flexDirection="row" alignItems="center" gap={1}>
-            <Text size="caption" maxLines={1} color={LABEL}>prompt</Text>
+            <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
             <Text size="caption" maxLines={1} weight="medium">{money(lastPrompt)}</Text>
-            {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(moy. ${money(average)})`}</Text> : null}
+            {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
           </Box>
         ) : null}
         {showName ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
@@ -283,13 +325,13 @@ export const register: Register = on => {
           <Box flexDirection="row" alignItems="center" gap={3}>
             {i.limit5h >= 0 ? (
               <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(i.limit5h, c5)} alt={`Limite 5 h ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
+                {Svg ? <Svg source={ring(i.limit5h, c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
                 <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
               </Box>
             ) : null}
             {i.limitWeek >= 0 ? (
               <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(i.limitWeek, cW)} alt={`Limite hebdomadaire ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
+                {Svg ? <Svg source={ring(i.limitWeek, cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
                 <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
               </Box>
             ) : null}
