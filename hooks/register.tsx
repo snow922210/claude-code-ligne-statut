@@ -70,7 +70,6 @@ async function findLang($: any): Promise<void> {
 type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number; cw?: number }
 
 type Info = {
-  project: string
   tokens: number
   window: number
   percent: number
@@ -153,12 +152,29 @@ function textBar(percent: number): string {
   return '▰'.repeat(filled) + '▱'.repeat(10 - filled)
 }
 
+// Valeurs lues une seule fois puis gardées en mémoire, pour que chaque
+// affichage coûte le moins possible
+let sessionId = ''
+let compactWindow = 0
+let isCostLoaded = false
+let costOffset = 0
+let costLast = 0
+// Dernier état affiché: la ligne se dessine tout de suite avec, puis se
+// met à jour en arrière-plan
+let snapshot: Info | null = null
+let pending: Promise<void> | null = null
+
+async function sid($: any): Promise<string> {
+  if (!sessionId) sessionId = String(await $.session.id())
+  return sessionId
+}
+
 // Reprend les stats enregistrées (survit aux rechargements et aux redémarrages)
 async function loadStats($: any): Promise<void> {
   if (isLoaded) return
   isLoaded = true
   try {
-    const id = String(await $.session.id())
+    const id = await sid($)
     const s = (await $.store.get(`stats:${id}`)) as SavedStats | undefined
     if (s) {
       lastPrompt = typeof s.lastPrompt === 'number' ? s.lastPrompt : -1
@@ -179,7 +195,7 @@ async function loadStats($: any): Promise<void> {
 
 async function saveStats($: any): Promise<void> {
   try {
-    const id = String(await $.session.id())
+    const id = await sid($)
     await $.store.set(`stats:${id}`, {
       lastPrompt,
       sum: promptSum,
@@ -194,10 +210,7 @@ async function saveStats($: any): Promise<void> {
 }
 
 async function read($: any): Promise<Info> {
-  await loadStats($)
-  await detectLang($)
-  const cwd: string = await $.session.cwd()
-  const project = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd
+  await Promise.all([loadStats($), detectLang($)])
   let tokens = 0
   let window = 0
   let percent = 0
@@ -207,11 +220,14 @@ async function read($: any): Promise<Info> {
   let limitWeek = -1
   let isUnknownPrice = false
   try {
-    const u = await $.session.usage({ breakdown: 'summary' })
+    // Le détail du contexte (qui donne la fenêtre de compactage) n'est demandé
+    // qu'une fois: sans lui, la lecture de l'usage est gratuite.
+    const u = compactWindow > 0 ? await $.session.usage() : await $.session.usage({ breakdown: 'summary' })
     tokens = u.context.tokens ?? 0
     window = u.context.window ?? 0
     const b = u.context.breakdown
-    if (b && b.rawMaxTokens > 0) window = b.rawMaxTokens
+    if (b && b.rawMaxTokens > 0) compactWindow = b.rawMaxTokens
+    if (compactWindow > 0) window = compactWindow
     percent = window > 0 ? Math.round((tokens / window) * 100) : (u.context.percent ?? 0)
     raw = u.cost ? u.cost.usd : 0
     isUnknownPrice = u.cost ? u.cost.hasUnknownPrice === true : false
@@ -224,8 +240,8 @@ async function read($: any): Promise<Info> {
   }
 
   // Limites: on garde la dernière valeur connue tant que le moteur n'en donne pas,
-  // en relisant à chaque fois celle que les autres sessions ont enregistrée.
-  if (limit5h < 0 || limitWeek < 0) {
+  // en relisant celle que les autres sessions ont enregistrée tant qu'on n'en a pas.
+  if ((limit5h < 0 && cache5h < 0) || (limitWeek < 0 && cacheWeek < 0)) {
     try {
       const l = (await $.store.get('limits')) as { c5?: number; cw?: number } | undefined
       if (l && typeof l.c5 === 'number' && l.c5 >= 0) cache5h = l.c5
@@ -241,18 +257,54 @@ async function read($: any): Promise<Info> {
 
   // Si le compteur du moteur est retombé sous la dernière valeur vue, l'app a
   // redémarré: on ajoute l'ancien total pour garder le cumul de la session.
+  // La mémoire n'est lue qu'une fois, puis suivie en mémoire vive.
   let key = 'cost:unknown'
-  let offset = 0
   try {
-    key = `cost:${String(await $.session.id())}`
-    const saved = (await $.store.get(key)) as SavedCost | undefined
-    if (saved && typeof saved.offset === 'number') offset = saved.offset
-    if (saved && typeof saved.last === 'number' && raw < saved.last - 0.0005) offset += saved.last
+    key = `cost:${await sid($)}`
+    if (!isCostLoaded) {
+      isCostLoaded = true
+      const saved = (await $.store.get(key)) as SavedCost | undefined
+      if (saved && typeof saved.offset === 'number') costOffset = saved.offset
+      if (saved && typeof saved.last === 'number') costLast = saved.last
+    }
   } catch {
-    offset = 0
+    isCostLoaded = true
   }
+  if (raw < costLast - 0.0005) costOffset += costLast
+  costLast = raw
+  const offset = costOffset
   usd = offset + raw
-  return { project, tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
+  return { tokens, window, percent, usd, isUnknownPrice, limit5h, limitWeek, raw, offset, key }
+}
+
+// Relit l'état en arrière-plan et ne redessine que si quelque chose a changé
+function refreshSnapshot($: any): void {
+  if (pending) return
+  pending = read($)
+    .then(i => {
+      const isChanged = JSON.stringify(i) !== JSON.stringify(snapshot)
+      snapshot = i
+      if (isChanged) redraw($)
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      pending = null
+    })
+}
+
+// Relit l'état tout de suite puis redessine (pendant un tour)
+async function update($: any): Promise<void> {
+  try {
+    snapshot = await read($)
+  } catch {
+    // on garde l'état précédent
+  }
+  redraw($)
+}
+
+// Lance une tâche sans faire attendre l'app; une erreur ne casse rien
+function background(work: Promise<void>): void {
+  work.catch(() => undefined)
 }
 
 async function persist($: any): Promise<void> {
@@ -272,8 +324,10 @@ async function refresh($: any): Promise<void> {
 }
 
 async function markSubmit($: any): Promise<void> {
-  costAtSubmit = (await read($)).usd
-  $.ui.invalidate('ui.render')
+  const i = await read($)
+  snapshot = i
+  costAtSubmit = i.usd
+  redraw($)
 }
 
 // Redessine la ligne: le coût de la session et du prompt en cours suivent en direct
@@ -294,18 +348,20 @@ async function finishTurn($: any): Promise<void> {
     costAtSubmit = -1
   }
   $.ui.status(undefined)
+  snapshot = i
   await persist($)
   redraw($)
 }
 
 export const register: Register = on => {
+  // Rien de lent avant l'app: la mise à jour se fait à côté
   on('session.start', async ($, e, next) => {
-    await refresh($)
+    background(refresh($))
     return next(e)
   })
 
   on('session.measure', async ($, e, next) => {
-    await refresh($)
+    background(refresh($))
     return next(e)
   })
 
@@ -317,24 +373,33 @@ export const register: Register = on => {
   // Chaque réponse du modèle (une étape du tour) met à jour le coût
   on('turn.step', async function* ($, e, next) {
     const r = yield* next(e)
-    redraw($)
+    await update($)
     return r
   })
 
   on('tool.call', async ($, e, next) => {
     const r = await next(e)
-    redraw($)
+    await update($)
     return r
   })
 
   on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
     await finishTurn($)
-    return next(e)
+    return r
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const i = await read($)
-    if (!i.project || e.props.hasSurvey) return next(e)
+    if (e.props.hasSurvey) return next(e)
+    // Dessin immédiat avec le dernier état connu, mise à jour juste après
+    let i: Info
+    if (snapshot) {
+      i = snapshot
+      refreshSnapshot($)
+    } else {
+      i = await read($)
+      snapshot = i
+    }
 
     const ui: any = $.ui.resolve(e)
     const { Box, Text } = ui
