@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/apercu.png" alt="Preview: context bar at 35 %, 142k / 400k tokens, session 12,17 €, prompt 0,83 € (avg. 0,29 €), 5h and 7d limit rings" width="100%">
+  <img src="docs/apercu.png" alt="Preview: context bar at 40 %, 161k / 400k tokens, session 13,31 €, prompt 0,083 € (avg. 0,27 €), 5h and 7d limit rings" width="100%">
 </p>
 
 <p align="center"><b><a href="#english">English</a> · <a href="#français">Français</a></b></p>
