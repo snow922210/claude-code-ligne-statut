@@ -7,6 +7,16 @@ let lastPrompt = -1
 // part prise par le dernier prompt terminé (-1 si inconnue)
 let limitAtSubmit = -1
 let lastPromptLimit = -1
+// Un « prompt » = ce que tu tapes + les tours automatiques qui le suivent
+// (notifications, relances par un hook). isRunning: un tour est en cours.
+let isRunning = false
+let isPromptCounted = false
+let sumAtSubmit = 0
+// Dernière limite 5h donnée par le moteur dans cette session, et quand
+// (les valeurs en mémoire peuvent dater et venir d'autres sessions)
+let fresh5h = -1
+let fresh5hAt = 0
+const FRESH_MS = 2 * 60 * 1000
 let promptSum = 0
 let promptCount = 0
 // Dernières limites d'usage connues (le moteur ne les donne qu'après une réponse)
@@ -116,7 +126,7 @@ function limitShare(start: number, now: number): number {
 }
 
 function percentText(v: number): string {
-  const n = v.toFixed(1)
+  const n = Number.isInteger(v) ? String(v) : v.toFixed(1)
   return lang === 'fr' ? `+${n.replace('.', ',')} %` : `+${n}%`
 }
 
@@ -302,6 +312,11 @@ async function read($: any): Promise<Info> {
       // mémoire illisible: on garde ce qu'on a
     }
   }
+  if (limit5h >= 0) {
+    fresh5h = limit5h
+    fresh5hAt = Date.now()
+    if (costAtSubmit >= 0 && limitAtSubmit < 0 && isRunning) limitAtSubmit = limit5h
+  }
   if (limit5h >= 0) cache5h = limit5h
   else limit5h = cache5h
   if (limitWeek >= 0) cacheWeek = limitWeek
@@ -377,11 +392,21 @@ async function refresh($: any): Promise<void> {
   await persist($)
 }
 
-async function markSubmit($: any): Promise<void> {
+async function markSubmit($: any, isMeta: boolean): Promise<void> {
   const i = await read($)
   snapshot = i
+  isRunning = true
+  // Tour automatique: il continue le dernier prompt tapé, sans en ouvrir un nouveau
+  if (isMeta && costAtSubmit >= 0) {
+    redraw($)
+    return
+  }
   costAtSubmit = i.usd
-  limitAtSubmit = i.limit5h
+  sumAtSubmit = promptSum
+  isPromptCounted = false
+  // Base de la limite: seulement une valeur récente de cette session; sinon,
+  // la première valeur reçue pendant le tour servira de base.
+  limitAtSubmit = fresh5h >= 0 && Date.now() - fresh5hAt < FRESH_MS ? fresh5h : -1
   redraw($)
 }
 
@@ -396,13 +421,15 @@ function redraw($: any): void {
 
 async function finishTurn($: any): Promise<void> {
   const i = await read($)
+  isRunning = false
   if (costAtSubmit >= 0) {
     lastPrompt = Math.max(0, i.usd - costAtSubmit)
-    promptSum += lastPrompt
-    promptCount += 1
-    costAtSubmit = -1
+    promptSum = sumAtSubmit + lastPrompt
+    if (!isPromptCounted) {
+      promptCount += 1
+      isPromptCounted = true
+    }
     lastPromptLimit = limitShare(limitAtSubmit, i.limit5h)
-    limitAtSubmit = -1
   }
   $.ui.status(undefined)
   snapshot = i
@@ -424,7 +451,7 @@ export const register: Register = on => {
 
   // Une erreur du mod ne doit jamais empêcher l'envoi d'un message
   on('prompt.submit', async ($, e, next) => {
-    await markSubmit($).catch(() => undefined)
+    await markSubmit($, e.isMeta === true).catch(() => undefined)
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -480,9 +507,8 @@ export const register: Register = on => {
       ) : (
         <Text key={k} size="caption" maxLines={1} color={SEP}>│</Text>
       )
-    const isRunning = costAtSubmit >= 0
-    const shown = isRunning ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
-    const shownLimit = isRunning ? limitShare(limitAtSubmit, i.limit5h) : lastPromptLimit
+    const shown = costAtSubmit >= 0 ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
+    const shownLimit = costAtSubmit >= 0 ? limitShare(limitAtSubmit, i.limit5h) : lastPromptLimit
 
     // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
     // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
