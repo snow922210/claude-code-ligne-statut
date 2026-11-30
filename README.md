@@ -1,8 +1,15 @@
-# ligne-statut
+<h1 align="center">ligne-statut</h1>
 
-![Aperçu / Preview](docs/apercu.png)
+<p align="center">
+  A compact status line for the Claude Code desktop app<br>
+  <sub>Une ligne de statut compacte pour l'app de bureau Claude Code</sub>
+</p>
 
-**[English](#english) · [Français](#français)**
+<p align="center">
+  <img src="docs/apercu.png" alt="Preview: context bar at 35 %, 142k / 400k tokens, session 12,17 €, prompt 0,83 € (avg. 0,29 €), 5h and 7d limit rings" width="100%">
+</p>
+
+<p align="center"><b><a href="#english">English</a> · <a href="#français">Français</a></b></p>
 
 ---
 
