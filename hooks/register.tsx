@@ -333,6 +333,12 @@ export const register: Register = on => {
     const barW = 80
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
+    // Le moteur ne donne les limites qu'après une première réponse: d'ici là,
+    // les anneaux restent affichés vides. Après une réponse sans limites
+    // (clé API par exemple), ils disparaissent.
+    const isLimitPending = promptCount === 0
+    const has5h = i.limit5h >= 0 || isLimitPending
+    const hasWeek = i.limitWeek >= 0 || isLimitPending
     const SEP = '#5a5a58'
     const w = WORDS[lang]
     const sep = (k: string) =>
@@ -375,18 +381,18 @@ export const register: Register = on => {
           )}
           {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
         </Box>
-        {i.limit5h >= 0 || i.limitWeek >= 0 ? sep('s3') : null}
-        {i.limit5h >= 0 || i.limitWeek >= 0 ? (
+        {has5h || hasWeek ? sep('s3') : null}
+        {has5h || hasWeek ? (
           <Box flexDirection="row" alignItems="center" gap={3}>
-            {i.limit5h >= 0 ? (
+            {has5h ? (
               <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(i.limit5h, c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
+                {Svg ? <Svg source={ring(Math.max(0, i.limit5h), c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
                 <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
               </Box>
             ) : null}
-            {i.limitWeek >= 0 ? (
+            {hasWeek ? (
               <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(i.limitWeek, cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
+                {Svg ? <Svg source={ring(Math.max(0, i.limitWeek), cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
                 <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
               </Box>
             ) : null}
