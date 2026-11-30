@@ -330,7 +330,10 @@ export const register: Register = on => {
           )}
           <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
         </Box>
-        <Text size="caption" maxLines={1} color={LABEL}>{`${fmt(i.tokens)}  /  ${fmt(i.window)}`}</Text>
+        <Text size="caption" maxLines={1}>
+          <Text weight="medium">{fmt(i.tokens)}</Text>
+          <Text color={LABEL}>{`  /  ${fmt(i.window)}`}</Text>
+        </Text>
         <Text size="caption" maxLines={1} color={SEP}>│</Text>
         <Box flexDirection="row" alignItems="center" gap={1}>
           <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
