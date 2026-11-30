@@ -3,6 +3,10 @@ import type { Register } from 'claude-code'
 // Etat du module (repart de zéro à chaque rechargement du mod)
 let costAtSubmit = -1
 let lastPrompt = -1
+// Part de la limite 5h prise par le prompt: valeur au moment de l'envoi, et
+// part prise par le dernier prompt terminé (-1 si inconnue)
+let limitAtSubmit = -1
+let lastPromptLimit = -1
 let promptSum = 0
 let promptCount = 0
 // Dernières limites d'usage connues (le moteur ne les donne qu'après une réponse)
@@ -67,7 +71,7 @@ async function findLang($: any): Promise<void> {
   } catch { /* pas Windows */ }
 }
 
-type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number; cw?: number }
+type SavedStats = { lastPrompt: number; sum: number; count: number; c5?: number; cw?: number; pl?: number }
 
 type Info = {
   tokens: number
@@ -102,6 +106,18 @@ function money(usd: number): string {
   if (lang === 'en') return `$${usd.toFixed(usd < 0.1 ? 3 : 2)}`
   const eur = usd * USD_TO_EUR
   return `${eur.toFixed(eur < 0.1 ? 3 : 2).replace('.', ',')} €`
+}
+
+// Part de la limite 5h prise depuis l'envoi du prompt. Si la fenêtre de 5 h
+// s'est réinitialisée entre-temps, tout ce qui est utilisé depuis compte.
+function limitShare(start: number, now: number): number {
+  if (start < 0 || now < 0) return -1
+  return now >= start ? Math.round((now - start) * 10) / 10 : now
+}
+
+function percentText(v: number): string {
+  const n = v.toFixed(1)
+  return lang === 'fr' ? `+${n.replace('.', ',')} %` : `+${n}%`
 }
 
 // Palette de Claude Code: bleu / jaune / rouge
@@ -178,6 +194,7 @@ async function loadStats($: any): Promise<void> {
     const s = (await $.store.get(`stats:${id}`)) as SavedStats | undefined
     if (s) {
       lastPrompt = typeof s.lastPrompt === 'number' ? s.lastPrompt : -1
+      lastPromptLimit = typeof s.pl === 'number' ? s.pl : -1
       promptSum = typeof s.sum === 'number' ? s.sum : 0
       promptCount = typeof s.count === 'number' ? s.count : 0
       cache5h = typeof s.c5 === 'number' ? s.c5 : -1
@@ -227,6 +244,7 @@ async function saveStats($: any): Promise<void> {
     await trackSession($, id)
     await write($, `stats:${id}`, {
       lastPrompt,
+      pl: lastPromptLimit,
       sum: promptSum,
       count: promptCount,
       c5: cache5h,
@@ -363,6 +381,7 @@ async function markSubmit($: any): Promise<void> {
   const i = await read($)
   snapshot = i
   costAtSubmit = i.usd
+  limitAtSubmit = i.limit5h
   redraw($)
 }
 
@@ -382,6 +401,8 @@ async function finishTurn($: any): Promise<void> {
     promptSum += lastPrompt
     promptCount += 1
     costAtSubmit = -1
+    lastPromptLimit = limitShare(limitAtSubmit, i.limit5h)
+    limitAtSubmit = -1
   }
   $.ui.status(undefined)
   snapshot = i
@@ -441,7 +462,6 @@ export const register: Register = on => {
     const { Box, Text } = ui
     const Svg = ui.Svg
     const color = ctxColor(i.percent)
-    const average = promptCount > 0 ? promptSum / promptCount : -1
     const barW = 80
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
@@ -461,6 +481,7 @@ export const register: Register = on => {
       )
     const isRunning = costAtSubmit >= 0
     const shown = isRunning ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
+    const shownLimit = isRunning ? limitShare(limitAtSubmit, i.limit5h) : lastPromptLimit
 
     // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
     // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
@@ -491,7 +512,12 @@ export const register: Register = on => {
           ) : (
             <Text size="caption" maxLines={1} color={LABEL}>–</Text>
           )}
-          {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
+          {shown >= 0 && shownLimit >= 0 ? (
+            <Text size="caption" maxLines={1}>
+              <Text color={LABEL}>{'· 5h '}</Text>
+              <Text weight="medium" color={isRunning ? '#257de0' : undefined}>{percentText(shownLimit)}</Text>
+            </Text>
+          ) : null}
         </Box>
         {has5h || hasWeek ? sep('s3') : null}
         {has5h || hasWeek ? (

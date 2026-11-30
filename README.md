@@ -20,7 +20,7 @@ A mod for the Claude Code desktop app: one compact line above the prompt box.
 - **Context**: a slim bar, the percentage used, and tokens against the auto-compact window (for example `101k / 400k`). The window is read from your own settings.
   The colour follows the app's thresholds: blue below 70 %, yellow from 70 to 90 %, red above that.
 - **Session**: the cost of the session so far. It is remembered across app restarts.
-- **Prompt**: the cost of the prompt in progress, updated live (in blue, with `…`), then the last prompt's cost and the session's average.
+- **Prompt**: the cost of the prompt in progress and the share of your 5-hour limit it has used so far (for example `· 5h +0.8%`), both updated live in blue; then the same two figures for the last prompt.
 - **Limits**: two filling rings for your subscription's usage limits, one for the 5-hour limit (`5h`) and one for the 7-day limit (`7d`). They start empty until the first answer of the session.
 
 ### Language
@@ -50,7 +50,7 @@ In the desktop app, where `/plugin` does not run, use the menu instead:
 
 - **Short delay at launch.** When a session opens, the line takes a moment to appear: the mod first reads the session's usage. It then redraws at once from what it already knows and updates in the background.
 - **Usage rings before the first answer.** Claude Code only reports your limits after a first answer, so the `5h` and `7d` rings start empty and fill in after it. If your account has no such limits (an API key, for example), they disappear after the first answer.
-- **What it stores.** A few numbers per session (cost, last prompt, average), your limits and the detected language, in Claude Code's own plugin store on your computer. Only the 30 most recent sessions are kept; older ones are erased, so the file never keeps growing. It only writes when a value changes.
+- **What it stores.** A few numbers per session (cost, last prompt, its share of the 5-hour limit), your limits and the detected language, in Claude Code's own plugin store on your computer. Only the 30 most recent sessions are kept; older ones are erased, so the file never keeps growing. It only writes when a value changes.
 - **Nothing leaves your computer.** The mod reads Claude Code's own usage figures. It sends nothing anywhere and calls no outside service.
 
 ### Settings
@@ -70,7 +70,7 @@ Mod pour l'app de bureau Claude Code : une ligne compacte au-dessus de la zone d
 - **Contexte** : une barre fine, le pourcentage utilisé, et les tokens sur la fenêtre de compactage (par exemple `101k / 400k`). La fenêtre est lue dans tes propres réglages.
   La couleur suit les seuils de l'app : bleu sous 70 %, jaune de 70 à 90 %, rouge au-delà.
 - **Session** : le coût cumulé de la session. Il est mémorisé et survit aux redémarrages de l'app.
-- **Prompt** : le coût du prompt en cours, mis à jour en direct (en bleu, avec `…`), puis celui du dernier prompt et la moyenne de la session.
+- **Prompt** : le coût du prompt en cours et la part de ta limite de 5 heures qu'il a déjà prise (par exemple `· 5h +0,8 %`), tous deux en direct, en bleu ; puis les mêmes chiffres pour le dernier prompt.
 - **Limites** : deux anneaux qui se remplissent pour les limites d'usage de ton abonnement, l'un pour la limite sur 5 heures (`5h`), l'autre pour la limite sur 7 jours (`7d`). Ils restent vides jusqu'à la première réponse de la session.
 
 ### Langue
@@ -100,7 +100,7 @@ Dans l'app de bureau, où `/plugin` ne fonctionne pas, passe par le menu :
 
 - **Petit délai au lancement.** À l'ouverture d'une session, la ligne met un instant à apparaître : le mod lit d'abord l'usage de la session. Ensuite, il se redessine tout de suite avec ce qu'il connaît déjà et se met à jour en arrière-plan.
 - **Anneaux avant la première réponse.** Claude Code ne donne tes limites qu'après une première réponse : les anneaux `5h` et `7d` démarrent vides et se remplissent ensuite. Si ton compte n'a pas ces limites (une clé API par exemple), ils disparaissent après la première réponse.
-- **Ce qu'il mémorise.** Quelques chiffres par session (coût, dernier prompt, moyenne), tes limites et la langue détectée, dans la mémoire des plugins de Claude Code, sur ton ordinateur. Seules les 30 sessions les plus récentes sont gardées ; les plus anciennes sont effacées, donc le fichier ne grossit jamais sans fin. Il n'écrit que lorsqu'une valeur change.
+- **Ce qu'il mémorise.** Quelques chiffres par session (coût, dernier prompt, sa part de la limite 5 h), tes limites et la langue détectée, dans la mémoire des plugins de Claude Code, sur ton ordinateur. Seules les 30 sessions les plus récentes sont gardées ; les plus anciennes sont effacées, donc le fichier ne grossit jamais sans fin. Il n'écrit que lorsqu'une valeur change.
 - **Rien ne sort de ton ordinateur.** Le mod lit les chiffres d'usage de Claude Code lui-même. Il n'envoie rien et n'appelle aucun service extérieur.
 
 ### Réglages
