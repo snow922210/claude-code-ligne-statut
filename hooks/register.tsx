@@ -241,6 +241,16 @@ async function refresh($: any): Promise<void> {
 
 async function markSubmit($: any): Promise<void> {
   costAtSubmit = (await read($)).usd
+  $.ui.invalidate('ui.render')
+}
+
+// Redessine la ligne: le coût de la session et du prompt en cours suivent en direct
+function redraw($: any): void {
+  try {
+    $.ui.invalidate('ui.render')
+  } catch {
+    // pas de redessin possible: la ligne se mettra à jour à la fin du tour
+  }
 }
 
 async function finishTurn($: any): Promise<void> {
@@ -253,6 +263,7 @@ async function finishTurn($: any): Promise<void> {
   }
   $.ui.status(undefined)
   await persist($)
+  redraw($)
 }
 
 export const register: Register = on => {
@@ -269,6 +280,19 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     await markSubmit($)
     return next(e)
+  })
+
+  // Chaque réponse du modèle (une étape du tour) met à jour le coût
+  on('turn.step', async function* ($, e, next) {
+    const r = yield* next(e)
+    redraw($)
+    return r
+  })
+
+  on('tool.call', async ($, e, next) => {
+    const r = await next(e)
+    redraw($)
+    return r
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -291,6 +315,8 @@ export const register: Register = on => {
     const cW = ctxColor(i.limitWeek)
     const SEP = '#5a5a58'
     const w = WORDS[lang]
+    const isRunning = costAtSubmit >= 0
+    const shown = isRunning ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
 
     // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
     // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
@@ -310,11 +336,11 @@ export const register: Register = on => {
           <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
           <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
         </Box>
-        {lastPrompt >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
-        {lastPrompt >= 0 ? (
+        {shown >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
+        {shown >= 0 ? (
           <Box flexDirection="row" alignItems="center" gap={1}>
             <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
-            <Text size="caption" maxLines={1} weight="medium">{money(lastPrompt)}</Text>
+            <Text size="caption" maxLines={1} weight="medium" color={isRunning ? '#257de0' : undefined}>{`${money(shown)}${isRunning ? ' …' : ''}`}</Text>
             {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
           </Box>
         ) : null}

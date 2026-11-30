@@ -13,7 +13,7 @@ A mod for the Claude Code desktop app: one compact line above the prompt box.
 - **Context**: a slim bar, the percentage used, and tokens against the auto-compact window (for example `101k / 400k`). The window is read from your own settings.
   The colour follows the app's thresholds: blue below 70 %, yellow from 70 to 90 %, red above that.
 - **Session**: the cost of the session so far. It is remembered across app restarts.
-- **Prompt**: the cost of the last prompt, and the session's average.
+- **Prompt**: the cost of the prompt in progress, updated live (in blue, with `…`), then the last prompt's cost and the session's average.
 - **Limits**: two filling rings for your subscription's usage limits, one for the 5-hour limit (`5h`) and one for the 7-day limit (`7d`). They only appear when your account has these limits.
 
 ### Language
@@ -56,7 +56,7 @@ Mod pour l'app de bureau Claude Code : une ligne compacte au-dessus de la zone d
 - **Contexte** : une barre fine, le pourcentage utilisé, et les tokens sur la fenêtre de compactage (par exemple `101k / 400k`). La fenêtre est lue dans tes propres réglages.
   La couleur suit les seuils de l'app : bleu sous 70 %, jaune de 70 à 90 %, rouge au-delà.
 - **Session** : le coût cumulé de la session. Il est mémorisé et survit aux redémarrages de l'app.
-- **Prompt** : le coût du dernier prompt, et la moyenne de la session.
+- **Prompt** : le coût du prompt en cours, mis à jour en direct (en bleu, avec `…`), puis celui du dernier prompt et la moyenne de la session.
 - **Limites** : deux anneaux qui se remplissent pour les limites d'usage de ton abonnement, l'un pour la limite sur 5 heures (`5h`), l'autre pour la limite sur 7 jours (`7d`). Ils n'apparaissent que si ton compte a ces limites.
 
 ### Langue
