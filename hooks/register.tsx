@@ -207,7 +207,17 @@ async function read($: any): Promise<Info> {
     tokens = 0
   }
 
-  // Limites: on garde la dernière valeur connue tant que le moteur n'en donne pas
+  // Limites: on garde la dernière valeur connue tant que le moteur n'en donne pas,
+  // en relisant à chaque fois celle que les autres sessions ont enregistrée.
+  if (limit5h < 0 || limitWeek < 0) {
+    try {
+      const l = (await $.store.get('limits')) as { c5?: number; cw?: number } | undefined
+      if (l && typeof l.c5 === 'number' && l.c5 >= 0) cache5h = l.c5
+      if (l && typeof l.cw === 'number' && l.cw >= 0) cacheWeek = l.cw
+    } catch {
+      // mémoire illisible: on garde ce qu'on a
+    }
+  }
   if (limit5h >= 0) cache5h = limit5h
   else limit5h = cache5h
   if (limitWeek >= 0) cacheWeek = limitWeek
