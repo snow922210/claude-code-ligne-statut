@@ -125,6 +125,11 @@ function ring(percent: number, color: string): string {
   )
 }
 
+// Séparateur vertical en SVG: un trait gris net, que le lissage du texte ne teinte pas
+const SEP_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="14" viewBox="0 0 5 14">' +
+  '<rect x="2" y="0" width="1" height="14" fill="#5a5a58"/></svg>'
+
 function textBar(percent: number): string {
   const filled = Math.max(0, Math.min(10, Math.round(percent / 10)))
   return '▰'.repeat(filled) + '▱'.repeat(10 - filled)
@@ -330,6 +335,12 @@ export const register: Register = on => {
     const cW = ctxColor(i.limitWeek)
     const SEP = '#5a5a58'
     const w = WORDS[lang]
+    const sep = (k: string) =>
+      Svg ? (
+        <Svg key={k} source={SEP_SVG} alt="|" width={5} height={14} />
+      ) : (
+        <Text key={k} size="caption" maxLines={1} color={SEP}>│</Text>
+      )
     const isRunning = costAtSubmit >= 0
     const shown = isRunning ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
 
@@ -349,12 +360,12 @@ export const register: Register = on => {
           <Text weight="medium">{fmt(i.tokens)}</Text>
           <Text color={LABEL}>{`  /  ${fmt(i.window)}`}</Text>
         </Text>
-        <Text size="caption" maxLines={1} color={SEP}>│</Text>
+        {sep('s1')}
         <Box flexDirection="row" alignItems="center" gap={1}>
           <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
           <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
         </Box>
-        <Text size="caption" maxLines={1} color={SEP}>│</Text>
+        {sep('s2')}
         <Box flexDirection="row" alignItems="center" gap={1}>
           <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
           {shown >= 0 ? (
@@ -364,7 +375,7 @@ export const register: Register = on => {
           )}
           {average >= 0 ? <Text size="caption" maxLines={1} color={LABEL}>{`(${w.avg} ${money(average)})`}</Text> : null}
         </Box>
-        {i.limit5h >= 0 || i.limitWeek >= 0 ? <Text size="caption" maxLines={1} color={SEP}>│</Text> : null}
+        {i.limit5h >= 0 || i.limitWeek >= 0 ? sep('s3') : null}
         {i.limit5h >= 0 || i.limitWeek >= 0 ? (
           <Box flexDirection="row" alignItems="center" gap={3}>
             {i.limit5h >= 0 ? (
