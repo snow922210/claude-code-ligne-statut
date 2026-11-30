@@ -422,27 +422,28 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Une erreur du mod ne doit jamais empêcher l'envoi d'un message
   on('prompt.submit', async ($, e, next) => {
-    await markSubmit($)
+    await markSubmit($).catch(() => undefined)
     return next(e)
-  })
+  }).catch(($, e, next) => next(e))
 
   // Chaque réponse du modèle (une étape du tour) met à jour le coût
   on('turn.step', async function* ($, e, next) {
     const r = yield* next(e)
-    await update($)
+    await update($).catch(() => undefined)
     return r
   })
 
   on('tool.call', async ($, e, next) => {
     const r = await next(e)
-    await update($)
+    await update($).catch(() => undefined)
     return r
-  })
+  }).catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
-    await finishTurn($)
+    await finishTurn($).catch(() => undefined)
     return r
   })
 
