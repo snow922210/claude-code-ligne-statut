@@ -134,9 +134,9 @@ function percentText(v: number): string {
 // Mesuré dans l'app de bureau: une cellule ≈ 9,7 px; la ligne complète demande
 // ≈ 86 cellules, chacune des deux lignes ≈ 47.
 const WIDE_COLUMNS = 88
-// De 72 à 87: deux lignes avec le % des limites; de 54 à 71: deux lignes sans ce %,
+// De 66 à 87: deux lignes avec le % des limites; de 54 à 65: deux lignes sans ce %,
 // pour laisser la place; en dessous: trois lignes.
-const MEDIUM_COLUMNS = 72
+const MEDIUM_COLUMNS = 66
 const COMPACT_COLUMNS = 54
 const CELL_PX = 9.7
 
@@ -651,7 +651,7 @@ export const register: Register = on => {
       )
     }
     const stackedLine = (groups: Group[], k: string) => (
-      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" columnGap={8} rowGap={1} width="100%">
+      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" columnGap={3} rowGap={1} width="100%">
         {groups.map(groupBox)}
       </Box>
     )
