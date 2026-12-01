@@ -134,9 +134,9 @@ function percentText(v: number): string {
 // Mesuré dans l'app de bureau: une cellule ≈ 9,7 px; la ligne complète demande
 // ≈ 86 cellules, chacune des deux lignes ≈ 47.
 const WIDE_COLUMNS = 88
-// De 62 à 87: deux lignes avec le % des limites; de 54 à 61: deux lignes sans ce %,
+// De 72 à 87: deux lignes avec le % des limites; de 54 à 71: deux lignes sans ce %,
 // pour laisser la place; en dessous: trois lignes.
-const MEDIUM_COLUMNS = 62
+const MEDIUM_COLUMNS = 72
 const COMPACT_COLUMNS = 54
 const CELL_PX = 9.7
 
