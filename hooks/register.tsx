@@ -556,7 +556,10 @@ export const register: Register = on => {
         ) : (
           <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
         )}
-        <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
+        {/* Le pourcentage ne doit jamais rétrécir: c'est la barre qui cède la place */}
+        <Box flexShrink={0}>
+          <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
+        </Box>
       </Box>
     )
     const tokensBlock = (
