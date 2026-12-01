@@ -134,7 +134,10 @@ function percentText(v: number): string {
 // Mesuré dans l'app de bureau: une cellule ≈ 9,7 px; la ligne complète demande
 // ≈ 86 cellules, chacune des deux lignes ≈ 47.
 const WIDE_COLUMNS = 88
+// De 62 à 87: deux lignes avec le % des limites; de 54 à 61: deux lignes sans ce %,
+// pour laisser la place; en dessous: trois lignes.
 const MEDIUM_COLUMNS = 62
+const COMPACT_COLUMNS = 54
 const CELL_PX = 9.7
 
 // Palette de Claude Code: bleu / jaune / rouge
@@ -515,7 +518,8 @@ export const register: Register = on => {
     // Largeur disponible en cellules: décide de la mise en page (1, 2 ou 3 lignes)
     const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
     const isWide = cols >= WIDE_COLUMNS
-    const isMedium = !isWide && cols >= MEDIUM_COLUMNS
+    const isMedium = !isWide && cols >= COMPACT_COLUMNS
+    const showLimitPct = !isWide && cols >= MEDIUM_COLUMNS
     // Largeur de la barre: fixe sur une ligne. Sur plusieurs lignes, ce n'est
     // qu'une estimation qui garde les bouts arrondis bien ronds; la vraie
     // largeur vient de la mise en page.
@@ -594,7 +598,7 @@ export const register: Register = on => {
     )
     // Sur plusieurs lignes, il y a la place d'écrire le pourcentage des limites
     const limitPct = (v: number) =>
-      !isWide && v >= 0 ? (
+      showLimitPct && v >= 0 ? (
         <Text size="caption" maxLines={1} weight="medium">{`${Math.round(v)}%`}</Text>
       ) : null
     const limitsBlock =
