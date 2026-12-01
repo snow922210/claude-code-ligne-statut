@@ -131,10 +131,10 @@ function percentText(v: number): string {
 }
 
 // Largeur (en cellules) sous laquelle la ligne passe sur deux, puis trois lignes.
-// La ligne complète demande une centaine de cellules.
-const WIDE_COLUMNS = 80
-const MEDIUM_COLUMNS = 48
-const colsSeen = { min: Infinity, max: -Infinity }
+// Mesuré dans l'app de bureau: une cellule ≈ 9,7 px; la ligne complète demande
+// ≈ 86 cellules, chacune des deux lignes ≈ 47.
+const WIDE_COLUMNS = 88
+const MEDIUM_COLUMNS = 50
 
 // Palette de Claude Code: bleu / jaune / rouge
 function ctxColor(percent: number): string {
@@ -585,12 +585,6 @@ export const register: Register = on => {
     // Selon la largeur disponible (en cellules), une, deux ou trois lignes:
     // rien n'est jamais coupé, chaque ligne s'étale sur toute la largeur.
     const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
-    // Garde la plus petite et la plus grande largeur vues, pour régler les seuils
-    if (cols !== 999 && (cols < colsSeen.min || cols > colsSeen.max)) {
-      colsSeen.min = Math.min(colsSeen.min, cols)
-      colsSeen.max = Math.max(colsSeen.max, cols)
-      background(write($, 'columns', { min: colsSeen.min, max: colsSeen.max, last: cols }))
-    }
     const all = [ctxGroup, sessionGroup, promptGroup, limitsGroup].filter(Boolean) as Group[]
     const lines: Group[][] =
       cols >= WIDE_COLUMNS
