@@ -130,6 +130,11 @@ function percentText(v: number): string {
   return lang === 'fr' ? `+${n.replace('.', ',')} %` : `+${n}%`
 }
 
+// Largeur (en cellules) sous laquelle la ligne passe sur deux, puis trois lignes.
+// La ligne complète demande une centaine de cellules.
+const WIDE_COLUMNS = 100
+const MEDIUM_COLUMNS = 56
+
 // Palette de Claude Code: bleu / jaune / rouge
 function ctxColor(percent: number): string {
   if (percent < 70) return '#257de0'
@@ -510,59 +515,99 @@ export const register: Register = on => {
     const shown = costAtSubmit >= 0 ? Math.max(0, i.usd - costAtSubmit) : lastPrompt
     const shownLimit = costAtSubmit >= 0 ? limitShare(limitAtSubmit, i.limit5h) : lastPromptLimit
 
-    // Une seule ligne étalée sur toute la largeur, écarts égaux entre les éléments.
-    // Seules les limites (anneaux) sont sur deux étages: 5h au-dessus, Weekly dessous.
-    return (
-      <Box flexDirection="row" alignItems="center" justifyContent="space-between" width="100%" paddingX={2}>
-        <Box flexDirection="row" alignItems="center" gap={3}>
-          {Svg ? (
-            <Svg source={slimBar(i.percent, color, barW)} alt={`${w.context} ${i.percent}%`} width={barW} height={6} />
-          ) : (
-            <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
-          )}
-          <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
-        </Box>
+    // Blocs de la ligne, dans l'ordre: contexte, tokens, session, prompt, limites
+    const ctxBlock = (
+      <Box key="ctx" flexDirection="row" alignItems="center" gap={3} flexShrink={0}>
+        {Svg ? (
+          <Svg source={slimBar(i.percent, color, barW)} alt={`${w.context} ${i.percent}%`} width={barW} height={6} />
+        ) : (
+          <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
+        )}
+        <Text size="caption" maxLines={1} weight="medium" color={color}>{`${i.percent}%`}</Text>
+      </Box>
+    )
+    const tokensBlock = (
+      <Box key="tokens" flexShrink={0}>
         <Text size="caption" maxLines={1}>
           <Text weight="medium">{fmt(i.tokens)}</Text>
           <Text color={LABEL}>{`  /  ${fmt(i.window)}`}</Text>
         </Text>
-        {sep('s1')}
-        <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
-          <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
-        </Box>
-        {sep('s2')}
-        <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
-          {shown >= 0 ? (
-            <Text size="caption" maxLines={1} weight="medium" color={isRunning ? '#257de0' : undefined}>{`${money(shown)}${isRunning ? ' …' : ''}`}</Text>
-          ) : (
-            <Text size="caption" maxLines={1} color={LABEL}>–</Text>
-          )}
-          {shown >= 0 && shownLimit >= 0 ? (
-            <Text size="caption" maxLines={1}>
-              <Text color={LABEL}>{'· 5h '}</Text>
-              <Text weight="medium" color={isRunning ? '#257de0' : undefined}>{percentText(shownLimit)}</Text>
-            </Text>
+      </Box>
+    )
+    const sessionBlock = (
+      <Box key="session" flexDirection="row" alignItems="center" gap={1} flexShrink={0}>
+        <Text size="caption" maxLines={1} color={LABEL}>{w.session}</Text>
+        <Text size="caption" maxLines={1} weight="medium">{`${money(i.usd)}${i.isUnknownPrice ? '?' : ''}`}</Text>
+      </Box>
+    )
+    const promptBlock = (
+      <Box key="prompt" flexDirection="row" alignItems="center" gap={1} flexShrink={0}>
+        <Text size="caption" maxLines={1} color={LABEL}>{w.prompt}</Text>
+        {shown >= 0 ? (
+          <Text size="caption" maxLines={1} weight="medium" color={isRunning ? '#257de0' : undefined}>{`${money(shown)}${isRunning ? ' …' : ''}`}</Text>
+        ) : (
+          <Text size="caption" maxLines={1} color={LABEL}>–</Text>
+        )}
+        {shown >= 0 && shownLimit >= 0 ? (
+          <Text size="caption" maxLines={1}>
+            <Text color={LABEL}>{'· 5h '}</Text>
+            <Text weight="medium" color={isRunning ? '#257de0' : undefined}>{percentText(shownLimit)}</Text>
+          </Text>
+        ) : null}
+      </Box>
+    )
+    const limitsBlock =
+      has5h || hasWeek ? (
+        <Box key="limits" flexDirection="row" alignItems="center" gap={3} flexShrink={0}>
+          {has5h ? (
+            <Box flexDirection="row" alignItems="center" gap={2}>
+              {Svg ? <Svg source={ring(Math.max(0, i.limit5h), c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
+              <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
+            </Box>
+          ) : null}
+          {hasWeek ? (
+            <Box flexDirection="row" alignItems="center" gap={2}>
+              {Svg ? <Svg source={ring(Math.max(0, i.limitWeek), cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
+              <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
+            </Box>
           ) : null}
         </Box>
-        {has5h || hasWeek ? sep('s3') : null}
-        {has5h || hasWeek ? (
-          <Box flexDirection="row" alignItems="center" gap={3}>
-            {has5h ? (
-              <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(Math.max(0, i.limit5h), c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
-                <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
-              </Box>
-            ) : null}
-            {hasWeek ? (
-              <Box flexDirection="row" alignItems="center" gap={2}>
-                {Svg ? <Svg source={ring(Math.max(0, i.limitWeek), cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
-                <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
-              </Box>
-            ) : null}
-          </Box>
-        ) : null}
+      ) : null
+
+    // Groupes séparés par un trait; le contexte et ses tokens restent ensemble
+    type Group = { key: string; items: any[] }
+    const ctxGroup: Group = { key: 'g-ctx', items: [ctxBlock, tokensBlock] }
+    const sessionGroup: Group = { key: 'g-session', items: [sessionBlock] }
+    const promptGroup: Group = { key: 'g-prompt', items: [promptBlock] }
+    const limitsGroup: Group | null = limitsBlock ? { key: 'g-limits', items: [limitsBlock] } : null
+
+    // Selon la largeur disponible (en cellules), une, deux ou trois lignes:
+    // rien n'est jamais coupé, chaque ligne s'étale sur toute la largeur.
+    const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
+    const all = [ctxGroup, sessionGroup, promptGroup, limitsGroup].filter(Boolean) as Group[]
+    const lines: Group[][] =
+      cols >= WIDE_COLUMNS
+        ? [all]
+        : cols >= MEDIUM_COLUMNS
+          ? [[ctxGroup, sessionGroup], [promptGroup, limitsGroup].filter(Boolean) as Group[]]
+          : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
+
+    const line = (groups: Group[], k: string) => {
+      const children: any[] = []
+      groups.forEach((g, n) => {
+        if (n > 0) children.push(sep(`${k}-sep${n}`))
+        children.push(...g.items)
+      })
+      return (
+        <Box key={k} flexDirection="row" flexWrap="wrap" alignItems="center" justifyContent="space-between" width="100%" rowGap={1}>
+          {children}
+        </Box>
+      )
+    }
+
+    return (
+      <Box flexDirection="column" width="100%" paddingX={2} gap={1}>
+        {lines.map((g, n) => line(g, `line${n}`))}
       </Box>
     )
   })
