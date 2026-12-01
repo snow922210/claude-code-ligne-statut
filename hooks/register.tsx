@@ -504,7 +504,7 @@ export const register: Register = on => {
     // Sur plusieurs lignes, la barre s'étire pour occuper le vide de sa ligne:
     // on retire la place des autres éléments de la ligne et une marge.
     const BASE_BAR = 80
-    const freeCells = isWide ? 0 : isMedium ? cols - 54 : cols - 40
+    const freeCells = isWide ? 0 : isMedium ? cols - 51 : cols - 38
     const barW = BASE_BAR + Math.max(0, Math.round(freeCells * CELL_PX))
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
