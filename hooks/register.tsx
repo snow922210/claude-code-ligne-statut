@@ -135,6 +135,7 @@ function percentText(v: number): string {
 // ≈ 86 cellules, chacune des deux lignes ≈ 47.
 const WIDE_COLUMNS = 88
 const MEDIUM_COLUMNS = 50
+const CELL_PX = 9.7
 
 // Palette de Claude Code: bleu / jaune / rouge
 function ctxColor(percent: number): string {
@@ -496,7 +497,15 @@ export const register: Register = on => {
     const { Box, Text } = ui
     const Svg = ui.Svg
     const color = ctxColor(i.percent)
-    const barW = 80
+    // Largeur disponible en cellules: décide de la mise en page (1, 2 ou 3 lignes)
+    const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
+    const isWide = cols >= WIDE_COLUMNS
+    const isMedium = !isWide && cols >= MEDIUM_COLUMNS
+    // Sur plusieurs lignes, la barre s'étire pour occuper le vide de sa ligne:
+    // on retire la place des autres éléments de la ligne et une marge.
+    const BASE_BAR = 80
+    const freeCells = isWide ? 0 : isMedium ? cols - 54 : cols - 40
+    const barW = BASE_BAR + Math.max(0, Math.round(freeCells * CELL_PX))
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
     // Le moteur ne donne les limites qu'après une première réponse: d'ici là,
@@ -557,6 +566,11 @@ export const register: Register = on => {
         ) : null}
       </Box>
     )
+    // Sur plusieurs lignes, il y a la place d'écrire le pourcentage des limites
+    const limitPct = (v: number) =>
+      !isWide && v >= 0 ? (
+        <Text size="caption" maxLines={1} weight="medium">{`${Math.round(v)}%`}</Text>
+      ) : null
     const limitsBlock =
       has5h || hasWeek ? (
         <Box key="limits" flexDirection="row" alignItems="center" gap={3} flexShrink={0}>
@@ -564,12 +578,14 @@ export const register: Register = on => {
             <Box flexDirection="row" alignItems="center" gap={2}>
               {Svg ? <Svg source={ring(Math.max(0, i.limit5h), c5)} alt={`${w.limit5h} ${Math.round(i.limit5h)}%`} width={14} height={17} /> : null}
               <Text size="caption" maxLines={1} color={LABEL}>5h</Text>
+              {limitPct(i.limit5h)}
             </Box>
           ) : null}
           {hasWeek ? (
             <Box flexDirection="row" alignItems="center" gap={2}>
               {Svg ? <Svg source={ring(Math.max(0, i.limitWeek), cW)} alt={`${w.limitWeek} ${Math.round(i.limitWeek)}%`} width={14} height={17} /> : null}
               <Text size="caption" maxLines={1} color={LABEL}>7d</Text>
+              {limitPct(i.limitWeek)}
             </Box>
           ) : null}
         </Box>
@@ -584,12 +600,11 @@ export const register: Register = on => {
 
     // Selon la largeur disponible (en cellules), une, deux ou trois lignes:
     // rien n'est jamais coupé, chaque ligne s'étale sur toute la largeur.
-    const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
     const all = [ctxGroup, sessionGroup, promptGroup, limitsGroup].filter(Boolean) as Group[]
     const lines: Group[][] =
-      cols >= WIDE_COLUMNS
+      isWide
         ? [all]
-        : cols >= MEDIUM_COLUMNS
+        : isMedium
           ? [[ctxGroup, sessionGroup], [promptGroup, limitsGroup].filter(Boolean) as Group[]]
           : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
 
