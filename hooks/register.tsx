@@ -138,6 +138,9 @@ const WIDE_COLUMNS = 88
 // pour laisser la place; en dessous: trois lignes.
 const MEDIUM_COLUMNS = 66
 const COMPACT_COLUMNS = 54
+// De 40 à 53: toujours deux lignes, les anneaux montent à côté de la barre
+// (qui rétrécit) et la session et le prompt restent en bas. En dessous: trois lignes.
+const TIGHT_COLUMNS = 40
 const CELL_PX = 9.7
 
 // Palette de Claude Code: bleu / jaune / rouge
@@ -524,7 +527,7 @@ export const register: Register = on => {
     // qu'une estimation qui garde les bouts arrondis bien ronds; la vraie
     // largeur vient de la mise en page.
     const BASE_BAR = 80
-    const freeCells = isWide ? 0 : cols - 30
+    const freeCells = isWide ? 0 : isMedium ? cols - 30 : cols - 45
     const barW = BASE_BAR + Math.max(0, Math.round(freeCells * CELL_PX))
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
@@ -636,7 +639,9 @@ export const register: Register = on => {
         ? [all]
         : isMedium
           ? [[ctxGroup], [sessionGroup, promptGroup, limitsGroup].filter(Boolean) as Group[]]
-          : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
+          : cols >= TIGHT_COLUMNS
+            ? [[ctxGroup, limitsGroup].filter(Boolean) as Group[], [sessionGroup, promptGroup]]
+            : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
 
     // Sur plusieurs lignes: pas de séparateurs flottants. Chaque ligne a un groupe
     // calé à gauche et un groupe calé à droite, pour que les bords s'alignent
