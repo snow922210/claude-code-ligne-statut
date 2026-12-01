@@ -593,7 +593,22 @@ export const register: Register = on => {
           ? [[ctxGroup, sessionGroup], [promptGroup, limitsGroup].filter(Boolean) as Group[]]
           : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
 
+    // Sur plusieurs lignes: pas de séparateurs flottants. Chaque ligne a un groupe
+    // calé à gauche et un groupe calé à droite, pour que les bords s'alignent
+    // d'une ligne à l'autre; les éléments d'un même groupe restent serrés.
+    const groupBox = (g: Group) => (
+      <Box key={g.key} flexDirection="row" alignItems="center" gap={4} flexShrink={0}>
+        {g.items}
+      </Box>
+    )
+    const stackedLine = (groups: Group[], k: string) => (
+      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" width="100%">
+        {groups.map(groupBox)}
+      </Box>
+    )
+
     const line = (groups: Group[], k: string) => {
+      if (lines.length > 1) return stackedLine(groups, k)
       const children: any[] = []
       groups.forEach((g, n) => {
         if (n > 0) children.push(sep(`${k}-sep${n}`))
