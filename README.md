@@ -1,4 +1,4 @@
-<h1 align="center">ligne-statut · mod Claude Code</h1>
+<h1 align="center">Claude Visual Tracker · mod Claude Code</h1>
 
 <p align="center">
   A Claude Code mod: a compact status line for the desktop app<br>
@@ -36,14 +36,14 @@ If you use French, labels are in French and costs are in euros. Any other langua
 ### Install
 
 ```
-/plugin install ligne-statut --marketplace snow922210/claude-code-mod-ligne-statut
+/plugin install ligne-statut --marketplace snow922210/claude-visual-tracker
 ```
 
 Answer `y` to add the marketplace, then choose a scope.
 
 In the desktop app, where `/plugin` does not run, use the menu instead:
 1. Click **+** next to the prompt box, then **Plugins**.
-2. Choose **Add marketplace** and enter `snow922210/claude-code-mod-ligne-statut`.
+2. Choose **Add marketplace** and enter `snow922210/claude-visual-tracker`.
 3. Choose **Add plugin**.
 
 ### Good to know
@@ -86,14 +86,14 @@ En français, les libellés sont en français et les coûts en euros. Dans toute
 ### Installation
 
 ```
-/plugin install ligne-statut --marketplace snow922210/claude-code-mod-ligne-statut
+/plugin install ligne-statut --marketplace snow922210/claude-visual-tracker
 ```
 
 Réponds `y` pour ajouter le marketplace, puis choisis une portée.
 
 Dans l'app de bureau, où `/plugin` ne fonctionne pas, passe par le menu :
 1. Clique sur **+** à côté de la zone de saisie, puis sur **Plugins**.
-2. Choisis **Add marketplace** et saisis `snow922210/claude-code-mod-ligne-statut`.
+2. Choisis **Add marketplace** et saisis `snow922210/claude-visual-tracker`.
 3. Choisis **Add plugin**.
 
 ### Bon à savoir
