@@ -134,7 +134,7 @@ function percentText(v: number): string {
 // Mesuré dans l'app de bureau: une cellule ≈ 9,7 px; la ligne complète demande
 // ≈ 86 cellules, chacune des deux lignes ≈ 47.
 const WIDE_COLUMNS = 88
-const MEDIUM_COLUMNS = 50
+const MEDIUM_COLUMNS = 62
 const CELL_PX = 9.7
 
 // Palette de Claude Code: bleu / jaune / rouge
@@ -520,7 +520,7 @@ export const register: Register = on => {
     // qu'une estimation qui garde les bouts arrondis bien ronds; la vraie
     // largeur vient de la mise en page.
     const BASE_BAR = 80
-    const freeCells = isWide ? 0 : isMedium ? cols - 51 : cols - 38
+    const freeCells = isWide ? 0 : cols - 30
     const barW = BASE_BAR + Math.max(0, Math.round(freeCells * CELL_PX))
     const c5 = ctxColor(i.limit5h)
     const cW = ctxColor(i.limitWeek)
@@ -631,7 +631,7 @@ export const register: Register = on => {
       isWide
         ? [all]
         : isMedium
-          ? [[ctxGroup, sessionGroup], [promptGroup, limitsGroup].filter(Boolean) as Group[]]
+          ? [[ctxGroup], [sessionGroup, promptGroup, limitsGroup].filter(Boolean) as Group[]]
           : [[ctxGroup], [sessionGroup, limitsGroup].filter(Boolean) as Group[], [promptGroup]]
 
     // Sur plusieurs lignes: pas de séparateurs flottants. Chaque ligne a un groupe
@@ -647,7 +647,7 @@ export const register: Register = on => {
       )
     }
     const stackedLine = (groups: Group[], k: string) => (
-      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" gap={8} width="100%">
+      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" columnGap={8} rowGap={1} width="100%">
         {groups.map(groupBox)}
       </Box>
     )
