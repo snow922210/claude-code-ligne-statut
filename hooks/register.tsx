@@ -146,6 +146,21 @@ function ctxColor(percent: number): string {
 
 // Fine barre arrondie (SVG). La barre fait 3 px d'épaisseur; le SVG fait 6 px
 // de haut avec la barre dans sa moitié basse, pour l'aligner sur le centre du texte.
+// Même barre, mais étirable: le dessin annonce une très grande largeur et
+// l'app le ramène à la place disponible. `w` sert de repère pour que
+// l'étirement reste proche de 1 et que les bouts restent ronds.
+function stretchBar(percent: number, color: string, w: number): string {
+  const h = 3
+  const top = 3
+  const fill = percent <= 0 ? 0 : Math.max(h, Math.min(w, Math.round((w * percent) / 100)))
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="${top + h}" viewBox="0 0 ${w} ${top + h}" preserveAspectRatio="none">` +
+    `<rect y="${top}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="#8a8a8a" fill-opacity="0.28"/>` +
+    (fill > 0 ? `<rect y="${top}" width="${fill}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${color}"/>` : '') +
+    `</svg>`
+  )
+}
+
 function slimBar(percent: number, color: string, w: number): string {
   const h = 3
   const top = 3
@@ -501,8 +516,9 @@ export const register: Register = on => {
     const cols = typeof e.props.bodyColumns === 'number' ? e.props.bodyColumns : 999
     const isWide = cols >= WIDE_COLUMNS
     const isMedium = !isWide && cols >= MEDIUM_COLUMNS
-    // Sur plusieurs lignes, la barre s'étire pour occuper le vide de sa ligne:
-    // on retire la place des autres éléments de la ligne et une marge.
+    // Largeur de la barre: fixe sur une ligne. Sur plusieurs lignes, ce n'est
+    // qu'une estimation qui garde les bouts arrondis bien ronds; la vraie
+    // largeur vient de la mise en page.
     const BASE_BAR = 80
     const freeCells = isWide ? 0 : isMedium ? cols - 51 : cols - 38
     const barW = BASE_BAR + Math.max(0, Math.round(freeCells * CELL_PX))
@@ -526,9 +542,16 @@ export const register: Register = on => {
     const shownLimit = costAtSubmit >= 0 ? limitShare(limitAtSubmit, i.limit5h) : lastPromptLimit
 
     // Blocs de la ligne, dans l'ordre: contexte, tokens, session, prompt, limites
+    // Sur plusieurs lignes, la barre prend tout l'espace libre de sa ligne: c'est
+    // la mise en page qui la dimensionne, pas une estimation en pixels.
+    const isStretched = !isWide && !!Svg
     const ctxBlock = (
-      <Box key="ctx" flexDirection="row" alignItems="center" gap={3} flexShrink={0}>
-        {Svg ? (
+      <Box key="ctx" flexDirection="row" alignItems="center" gap={3} flexGrow={isStretched ? 1 : 0} flexShrink={isStretched ? 1 : 0}>
+        {isStretched ? (
+          <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+            <Svg source={stretchBar(i.percent, color, barW)} alt={`${w.context} ${i.percent}%`} height={6} />
+          </Box>
+        ) : Svg ? (
           <Svg source={slimBar(i.percent, color, barW)} alt={`${w.context} ${i.percent}%`} width={barW} height={6} />
         ) : (
           <Text size="caption" maxLines={1} color={color}>{textBar(i.percent)}</Text>
@@ -611,13 +634,17 @@ export const register: Register = on => {
     // Sur plusieurs lignes: pas de séparateurs flottants. Chaque ligne a un groupe
     // calé à gauche et un groupe calé à droite, pour que les bords s'alignent
     // d'une ligne à l'autre; les éléments d'un même groupe restent serrés.
-    const groupBox = (g: Group) => (
-      <Box key={g.key} flexDirection="row" alignItems="center" gap={4} flexShrink={0}>
-        {g.items}
-      </Box>
-    )
+    // Le groupe de la barre grandit (et peut rétrécir); les autres gardent leur taille.
+    const groupBox = (g: Group) => {
+      const grows = isStretched && g === ctxGroup
+      return (
+        <Box key={g.key} flexDirection="row" alignItems="center" gap={4} flexGrow={grows ? 1 : 0} flexShrink={grows ? 1 : 0} minWidth={grows ? 0 : undefined}>
+          {g.items}
+        </Box>
+      )
+    }
     const stackedLine = (groups: Group[], k: string) => (
-      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" width="100%">
+      <Box key={k} flexDirection="row" alignItems="center" justifyContent="space-between" gap={8} width="100%">
         {groups.map(groupBox)}
       </Box>
     )
